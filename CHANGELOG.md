@@ -4,6 +4,18 @@ Versions are the npm package (`pi-with-claude`). The wire the extension speaks
 is characterized against a pinned `claude` CLI version (`docs/contracts/`); each
 re-pin is listed here with what moved.
 
+## Unreleased
+
+### Changed
+
+- Wire contracts re-pinned to claude 2.1.310 with zero drift on every
+  depended-on surface. Additive and unread: three capabilities
+  (`interrupt_requeue_taken_v1`, `lifecycle_wakeup_source_v1`,
+  `mcp_call_result_not_for_model_v1`), `additional_directories` and
+  `original_cwd` on init, `model_usage_since_last_result` on results. The
+  `system/thinking_tokens` frame 2.1.296 streamed no longer appears. Aliases
+  and windows unchanged.
+
 ## 0.2.0 - 2026-10-13
 
 Pi 0.85.1 and later move the system prompt and tool declarations into the

@@ -1,19 +1,20 @@
 # Event stream: frozen wire contract
 
-**Pinned to:** `claude` 2.1.296, re-characterized 2026-10-12 through the
+**Pinned to:** `claude` 2.1.310, re-characterized 2026-10-24 through the
 native bridge with zero drift from the earlier pins: identical init
 shape, stream_event families, result subtypes, MCP `_meta` stamping,
 interrupt receipt, and cumulative-cost semantics. Additive, read by
-nothing: one more capability (`request_marker_lists_v1`), a new
-`system` frame with subtype `thinking_tokens` (`estimated_tokens` and
-`estimated_tokens_delta`, a running thinking-progress count the CLI
-streams ahead of the reply; it carries no content and I4 passes it
-through), `thinking_display` on `assistant` frames, and
-`api_message_id` on `stream_event` frames. The `haiku` alias now
-resolves to `claude-haiku-5-5` with a 1,000,000-token window
-(`claude-haiku-4-5-20251001` at 200,000 through 2.1.292); `sonnet`
-still resolves to `claude-sonnet-5-5`, `opus` to `claude-opus-5-5`, and
-`fable` to `claude-fable-5-1`, all at 1,000,000. A 40-tool
+nothing: three more capabilities (`interrupt_requeue_taken_v1`,
+`lifecycle_wakeup_source_v1`, `mcp_call_result_not_for_model_v1`),
+`additional_directories` and `original_cwd` on `system/init`, and
+`model_usage_since_last_result` on `result`. The `system/thinking_tokens`
+frame that 2.1.296 streamed ahead of each reply did not appear at
+2.1.310 (the binary now gates it on a host-platform variable this
+extension never sets; inference from the minified source), and the
+`aborted` key left the interrupted turn's `assistant` frame; I4 covered
+both directions. The aliases held: `haiku` resolves to
+`claude-haiku-5-5`, `sonnet` to `claude-sonnet-5-5`, `opus` to
+`claude-opus-5-5`, and `fable` to `claude-fable-5-1`, all at 1,000,000. A 40-tool
 session listed every hosted tool in init (I6), so the CLI's tool-search
 deferral does not reach `sdk` servers. An opus probe at 2.1.281 with a
 ~20k-token prefix showed `cache_read_input_tokens` covering the prior
@@ -51,8 +52,12 @@ four additive keys (`thinking_duration_ms` beside the assistant
 `claude-sonnet-5-5`. Re-pinned 2026-10-12 to 2.1.296: zero drift, one
 additive capability, the `thinking_tokens` system frame, and two
 additive keys (header above); `haiku` began resolving to
-`claude-haiku-5-5` and its window grew from 200,000 to 1,000,000. Only a
-ratified re-pin moves this file.
+`claude-haiku-5-5` and its window grew from 200,000 to 1,000,000.
+Re-pinned 2026-10-24 to 2.1.310: zero drift, three additive
+capabilities and three additive keys (header above), the
+`thinking_tokens` frame and the assistant `aborted` key no longer
+observed, aliases and windows unchanged. Only a ratified re-pin moves
+this file.
 
 ## The tolerance rule (I4)
 
@@ -112,7 +117,14 @@ bridge never sends; a plain interrupt is still a plain interrupt),
 `notifications/tools/list_changed` from an `sdk` server; the bridge
 declares `listChanged` but never sends one), `sdk_mcp_manifests` (an
 optional initialize field the binary says a stream-json host may omit),
-and `ui_surface_v1`. None changes the wire this extension speaks.
+and `ui_surface_v1`. 2.1.310 adds `interrupt_requeue_taken_v1` (a
+`requeue_if_interrupted_within_ms` field on user frames, which the bridge
+never sets; the plain interrupt receipt is unchanged),
+`lifecycle_wakeup_source_v1` (a `source` key on scheduled-wakeup
+lifecycle frames; nothing here schedules wakeups), and
+`mcp_call_result_not_for_model_v1` (an opt-in `_meta` member on a
+`tools/call` result that the bridge never sends). None changes the wire
+this extension speaks.
 
 The interrupt-receipt capability name is `interrupt_receipt_v1`, and the
 receipt payload observed is `{"still_queued": []}`.
@@ -182,7 +194,9 @@ One per turn. The depended-on keys, per the SDK oracle and as observed:
   running totals. Read the latest result rather than summing across
   results, since summing double-counts. Observed: leg A results'
   `total_cost_usd` went 0.001665, 0.005159, 0.005159 across three turns
-  (the interrupted turn added nothing).
+  (the interrupted turn added nothing). 2.1.310 adds
+  `model_usage_since_last_result` beside `modelUsage` (same shape, the
+  delta since the previous result); the extension reads neither.
 - Interrupted turns: the CLI emits a `user` frame
   (`[Request interrupted by user]`) and then the error result; the
   interrupt `control_response` (receipt `{"still_queued": []}`) precedes

@@ -923,7 +923,9 @@ export default function (pi: ExtensionAPI) {
     // (.local/evidence/2026-10-06-repin-2.1.292/windows.txt). Re-measured
     // against 2.1.296 on 2026-10-12, where the haiku alias began
     // resolving to claude-haiku-5-5 and its window moved 200000 → 1000000
-    // (.local/evidence/2026-10-12-repin-2.1.296/windows.txt). The
+    // (.local/evidence/2026-10-12-repin-2.1.296/windows.txt), and
+    // against 2.1.310 on 2026-10-24 with no change
+    // (.local/evidence/2026-10-24-repin-2.1.310/windows.txt). The
     // CLI is what actually compacts, so its number is the one Pi's
     // gauge must agree with. Overstating is the dangerous direction:
     // too large a number means compaction never fires and a long
