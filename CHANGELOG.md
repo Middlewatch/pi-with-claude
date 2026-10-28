@@ -4,7 +4,7 @@ Versions are the npm package (`pi-with-claude`). The wire the extension speaks
 is characterized against a pinned `claude` CLI version (`docs/contracts/`); each
 re-pin is listed here with what moved.
 
-## Unreleased
+## 0.2.1 - 2026-10-28
 
 ### Changed
 
