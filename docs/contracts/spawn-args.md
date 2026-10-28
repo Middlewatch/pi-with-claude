@@ -1,6 +1,6 @@
 # Spawn arguments: frozen wire contract
 
-**Pinned to:** `claude` 2.1.310, re-characterized 2026-10-24 through the
+**Pinned to:** `claude` 2.1.312, re-characterized 2026-10-28 through the
 native bridge with zero drift: the argv below accepted verbatim and
 `permissionMode` echoed in init (2.1.302 changed the default for SDK
 sessions that pass no mode; this extension always passes one). The floating `--model haiku` alias
@@ -24,9 +24,9 @@ resolving to `claude-fable-5-1` (2.1.252 resolved it to
 began resolving to `claude-sonnet-5-5` (2.1.281 resolved it to
 `claude-sonnet-5`). Re-pinned 2026-10-12 to 2.1.296: zero drift, `haiku`
 began resolving to `claude-haiku-5-5` (2.1.292 resolved it to
-`claude-haiku-4-5-20251001`). Re-pinned 2026-10-24 to 2.1.310: zero
-drift, all four aliases unchanged. Only a ratified re-pin moves this
-file.
+`claude-haiku-4-5-20251001`). Re-pinned 2026-10-24 to 2.1.310 and
+2026-10-28 to 2.1.312: zero drift, all four aliases unchanged. Only a
+ratified re-pin moves this file.
 
 ## Base argument set (always, in this order)
 

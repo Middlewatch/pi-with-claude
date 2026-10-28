@@ -1,8 +1,8 @@
 # Hosted-tool MCP dialect: frozen wire contract
 
-**Pinned to:** `claude` 2.1.310, re-characterized 2026-10-24 through the
+**Pinned to:** `claude` 2.1.312, re-characterized 2026-10-28 through the
 native bridge with zero drift: the CLI still offers protocol version
-`2025-11-25` (clientInfo version 2.1.310), the same handshake, and the
+`2025-11-25` (clientInfo version 2.1.312), the same handshake, and the
 same `_meta` stamping (`claudecode/toolUseId` plus `progressToken`).
 The 2.1.292 changelog's move of stdio servers to `2026-07-28`, and the
 2.1.299 move of cloud and Remote Control connectors, do not reach `sdk`
@@ -16,8 +16,8 @@ the CLI still offered `2025-11-25` (clientInfo version 2.1.252), accepted
 this extension's answers, and stamped `claudecode/toolUseId` into
 `tools/call` `_meta`. Re-pinned 2026-09-01 to 2.1.258, 2026-09-10 to
 2.1.267, 2026-09-13 to 2.1.270, 2026-09-23 to 2.1.281, 2026-10-06 to
-2.1.292, 2026-10-12 to 2.1.296, and 2026-10-24 to 2.1.310, each with
-zero drift (clientInfo version tracking the CLI). Only a ratified re-pin
+2.1.292, 2026-10-12 to 2.1.296, 2026-10-24 to 2.1.310, and 2026-10-28
+to 2.1.312, each with zero drift (clientInfo version tracking the CLI). Only a ratified re-pin
 moves this file.
 
 ## Protocol version

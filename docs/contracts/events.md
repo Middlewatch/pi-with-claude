@@ -1,18 +1,21 @@
 # Event stream: frozen wire contract
 
-**Pinned to:** `claude` 2.1.310, re-characterized 2026-10-24 through the
+**Pinned to:** `claude` 2.1.312, re-characterized 2026-10-28 through the
 native bridge with zero drift from the earlier pins: identical init
 shape, stream_event families, result subtypes, MCP `_meta` stamping,
 interrupt receipt, and cumulative-cost semantics. Additive, read by
-nothing: three more capabilities (`interrupt_requeue_taken_v1`,
-`lifecycle_wakeup_source_v1`, `mcp_call_result_not_for_model_v1`),
-`additional_directories` and `original_cwd` on `system/init`, and
-`model_usage_since_last_result` on `result`. The `system/thinking_tokens`
-frame that 2.1.296 streamed ahead of each reply did not appear at
-2.1.310 (the binary now gates it on a host-platform variable this
-extension never sets; inference from the minified source), and the
-`aborted` key left the interrupted turn's `assistant` frame; I4 covered
-both directions. The aliases held: `haiku` resolves to
+nothing: one more capability (`ask_user_question_unanswered_v1`, an
+annotation on AskUserQuestion answers; this extension hosts no such
+tool) and an `abandoned_blocks` object (`api_message_id`,
+`from_block_index`) on the interrupted turn's `message_stop`
+stream_event. The `aborted` key, absent from the interrupted turn's
+`assistant` frame at 2.1.310, is back at 2.1.312; the
+`system/thinking_tokens` frame that 2.1.296 streamed ahead of each reply
+stays absent (the binary gates it on a host-platform variable this
+extension never sets; inference from the minified source). I4 covers
+every one of these. 2.1.311 writes DEL, C1 control, and Unicode format
+characters inside stream-json strings as `\uXXXX` escapes, which
+`JSON.parse` decodes unchanged. The aliases held: `haiku` resolves to
 `claude-haiku-5-5`, `sonnet` to `claude-sonnet-5-5`, `opus` to
 `claude-opus-5-5`, and `fable` to `claude-fable-5-1`, all at 1,000,000. A 40-tool
 session listed every hosted tool in init (I6), so the CLI's tool-search
@@ -56,8 +59,10 @@ additive keys (header above); `haiku` began resolving to
 Re-pinned 2026-10-24 to 2.1.310: zero drift, three additive
 capabilities and three additive keys (header above), the
 `thinking_tokens` frame and the assistant `aborted` key no longer
-observed, aliases and windows unchanged. Only a ratified re-pin moves
-this file.
+observed, aliases and windows unchanged. Re-pinned 2026-10-28 to
+2.1.312: zero drift, one additive capability and one additive key, the
+assistant `aborted` key observed again (header above), aliases and
+windows unchanged. Only a ratified re-pin moves this file.
 
 ## The tolerance rule (I4)
 

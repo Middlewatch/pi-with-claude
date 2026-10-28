@@ -8,6 +8,11 @@ re-pin is listed here with what moved.
 
 ### Changed
 
+- Wire contracts re-pinned to claude 2.1.312 with zero drift on every
+  depended-on surface. Additive and unread: capability
+  `ask_user_question_unanswered_v1` and `abandoned_blocks` on the
+  interrupted turn's `message_stop` stream event; the assistant `aborted`
+  key is observed again. Aliases and windows unchanged.
 - Wire contracts re-pinned to claude 2.1.310 with zero drift on every
   depended-on surface. Additive and unread: three capabilities
   (`interrupt_requeue_taken_v1`, `lifecycle_wakeup_source_v1`,
