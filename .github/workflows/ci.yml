@@ -16,5 +16,5 @@ jobs:
         with:
           node-version: "22"
       - run: npm ci
-      - run: npm install -g @earendil-works/pi-coding-agent@0.84.4
+      - run: npm install -g @earendil-works/pi-coding-agent@1.5.2
       - run: scripts/verify.sh
