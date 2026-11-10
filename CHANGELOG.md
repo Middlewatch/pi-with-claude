@@ -4,6 +4,18 @@ Versions are the npm package (`pi-with-claude`). The wire the extension speaks
 is characterized against a pinned `claude` CLI version (`docs/contracts/`); each
 re-pin is listed here with what moved.
 
+## Unreleased
+
+### Changed
+
+- Wire contracts re-pinned to claude 2.1.322 with zero drift on every
+  depended-on surface. The `fable` alias now resolves to
+  `claude-fable-5-2` (Fable 5.1 through 2.1.312), still at 1,000,000;
+  the other aliases and windows are unchanged. Additive and unread:
+  capability `mcp_call_check_permissions_v1`, `ultrathink_available` and
+  `ultrathink_typed_raises` on init, and `credential_expires_at` on
+  results. Gate green on Pi 1.5.2.
+
 ## 0.2.1 - 2026-10-28
 
 ### Changed

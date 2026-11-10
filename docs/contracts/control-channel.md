@@ -1,9 +1,9 @@
 # Control channel: frozen wire contract
 
-**Pinned to:** `claude` 2.1.312, re-characterized 2026-10-28 through the
+**Pinned to:** `claude` 2.1.322, re-characterized 2026-11-10 through the
 native bridge with zero drift: initialize, the interrupt receipt (2 ms),
 `mcp_message`, and `get_context_usage` are all byte-compatible with the
-2.1.252 through 2.1.310 pins. 2.1.292 advertises `interrupt_send_now_v1`
+2.1.252 through 2.1.312 pins. 2.1.292 advertises `interrupt_send_now_v1`
 (a `send_now` request this extension never sends; its plain interrupt is
 handled as before), 2.1.296 adds `request_marker_lists_v1`, and 2.1.310
 adds `interrupt_requeue_taken_v1` (a `requeued` list beside
@@ -11,8 +11,10 @@ adds `interrupt_requeue_taken_v1` (a `requeued` list beside
 requeue; the bridge never does, and the receipt observed is still
 `{"still_queued": []}`), `lifecycle_wakeup_source_v1`, and
 `mcp_call_result_not_for_model_v1`; 2.1.312 adds
-`ask_user_question_unanswered_v1`. Nothing here sends or reads any of
-them.
+`ask_user_question_unanswered_v1`, and 2.1.322 advertises
+`mcp_call_check_permissions_v1` (a member of the host's `mcp_call`
+request that asks the CLI to run its permission check first). Nothing
+here sends or reads any of them.
 
 **Pin history.** First characterized 2026-08-09 against `claude` 2.1.226
 driven by Agent SDK 0.3.226: leg A's initialize and interrupt exchanges,
@@ -28,8 +30,8 @@ and `get_context_usage` gained capture provenance (the answer carries
 2026-09-01 to 2.1.258 with zero drift (interrupt receipt 2 ms), 2026-09-10
 to 2.1.267 (3 ms), 2026-09-13 to 2.1.270 (2 ms), 2026-09-23 to 2.1.281
 (2 ms), 2026-10-06 to 2.1.292 (2 ms), 2026-10-12 to 2.1.296 (3 ms),
-2026-10-24 to 2.1.310 (2 ms), and 2026-10-28 to 2.1.312 (2 ms). Only a
-ratified re-pin moves this file.
+2026-10-24 to 2.1.310 (2 ms), 2026-10-28 to 2.1.312 (2 ms), and
+2026-11-10 to 2.1.322 (2 ms). Only a ratified re-pin moves this file.
 
 ## Frames (ride the same stdio NDJSON as events)
 
