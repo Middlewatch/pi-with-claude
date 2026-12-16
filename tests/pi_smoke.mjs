@@ -393,6 +393,60 @@ if (phase === "--reload") {
   process.exit(0);
 }
 
+if (phase === "--subagents") {
+  // In-process subagents inherit the parent's provider config, so one
+  // registration serves several Pi sessions, told apart only by
+  // options.sessionId. A parent on one model and a child on another,
+  // interleaved and concurrent, must each keep their own child process:
+  // no reopen on handover, and a child's paused tool call must survive
+  // a parent turn in between. The foreign-keyed child is reaped once
+  // idle; the owner's never is.
+  const { id, config: cfg, handlers } = await loadProvider();
+  await handlers.get("session_start")(
+    { type: "session_start", reason: "startup" },
+    { sessionManager: { getSessionId: () => "parent" } },
+  );
+  const parentModel = { id: cfg.models[0].id, api: "pi-with-claude", provider: id };
+  const childModel = { ...parentModel, id: cfg.models[2].id };
+  const parent = { systemPrompt: "You are the parent.", messages: [{ role: "user", content: "one", timestamp: Date.now() }] };
+  const child = {
+    systemPrompt: "You are a subagent.",
+    tools: [{ name: "add", description: "adds numbers", parameters: { type: "object" } }],
+    messages: [{ role: "user", content: "add 2 and 3", timestamp: Date.now() }],
+  };
+  const P = { sessionId: "parent" };
+  const C = { sessionId: "child" };
+
+  // Concurrent first turns: one session each, no "concurrent turns" error.
+  const [p1, c1] = await Promise.all([turnOf(cfg, parentModel, parent, P), turnOf(cfg, childModel, child, C)]);
+  if (p1.stopReason !== "stop") fail(`subagents parent turn 1 stopReason ${p1.stopReason}: ${p1.errorMessage ?? ""}`);
+  if (c1.stopReason !== "toolUse") fail(`subagents child turn 1 stopReason ${c1.stopReason}: ${c1.errorMessage ?? ""}`);
+
+  // A parent turn lands while the child is paused on its tool call.
+  parent.messages.push(p1, { role: "user", content: "two", timestamp: Date.now() });
+  const p2 = await turnOf(cfg, parentModel, parent, P);
+  if (p2.stopReason !== "stop") fail(`subagents parent turn 2 stopReason ${p2.stopReason}: ${p2.errorMessage ?? ""}`);
+
+  // The child's tool result must still resume its own paused turn.
+  const call = c1.content.find((c) => c.type === "toolCall");
+  child.messages.push(c1, {
+    role: "toolResult", toolCallId: call.id, toolName: call.name,
+    content: [{ type: "text", text: "5" }], isError: false, timestamp: Date.now(),
+  });
+  const c2 = await turnOf(cfg, childModel, child, C);
+  if (c2.stopReason !== "stop") fail(`subagents child resume stopReason ${c2.stopReason}: ${c2.errorMessage ?? ""}`);
+
+  // PI_WITH_CLAUDE_IDLE_REAP_MS is short here: the idle child goes, the
+  // parent stays and continues in place.
+  await new Promise((r) => setTimeout(r, 1000));
+  parent.messages.push(p2, { role: "user", content: "three", timestamp: Date.now() });
+  const p3 = await turnOf(cfg, parentModel, parent, P);
+  if (p3.stopReason !== "stop") fail(`subagents parent turn 3 stopReason ${p3.stopReason}: ${p3.errorMessage ?? ""}`);
+  await handlers.get("session_shutdown")({ type: "session_shutdown", reason: "quit" });
+  console.log("pi_smoke subagents: OK");
+  process.exit(0);
+}
+
 if (phase === "--init-surface") {
   // I6 negative drill: a claude advertising a tool nobody requested
   // (fake_claude --advertise-extra-tool, via a wrapper since the
@@ -1035,6 +1089,18 @@ runStubPhase("--refused", { FAKE_CLAUDE_FIXTURE: join(root, "fixtures", "refused
   if (!dirs.at(-1)?.endsWith("account-b")) {
     fail(`held switch never reached the child: CLAUDE_CONFIG_DIR ${dirs.join(",")}`);
   }
+}
+
+{
+  const { trace, wire } = runStubPhase("--subagents", { PI_WITH_CLAUDE_IDLE_REAP_MS: "300" });
+  if (count(trace, /reopening session/g) !== 0) fail(`subagents phase reopened a session on handover:\n${trace.slice(-800)}`);
+  if (count(trace, /fresh start:/g) !== 0) fail("subagents phase fresh-started — a handover cost context");
+  if (count(trace, /opening session:/g) !== 2) fail(`subagents phase opened ${count(trace, /opening session:/g)} session(s), want 2`);
+  if (count(trace, /idle session reaped: child/g) !== 1) fail(`subagents phase: the idle child was not reaped:\n${trace.slice(-800)}`);
+  if (count(trace, /idle session reaped: parent/g) !== 0) fail("subagents phase reaped the owning session");
+  if (count(trace, /turn sent: 4 noted \+ 1 new/g) !== 1) fail(`subagents phase: parent turn 3 did not continue in place:\n${trace.slice(-800)}`);
+  const models = wire.filter((o) => o.fake_argv).map((o) => o.fake_argv[o.fake_argv.indexOf("--model") + 1]);
+  if (models.sort().join(",") !== "haiku,opus") fail(`subagents phase spawned --model ${models.join(",")}, want haiku and opus`);
 }
 
 runStubPhase("--init-surface"); // asserts internally on the I6 error

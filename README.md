@@ -22,7 +22,11 @@ drives `--effort`, with `off` hidden because the CLI cannot disable reasoning.
 Changing model, effort, tool set, or account reopens the session at the cost of
 a fresh model context. `/new`, `/resume`, `/fork`, and quitting close the
 child; `/reload` keeps it, since the Pi session and its history survive the
-reload, and the next turn continues where it was. A reply Pi records as
+reload, and the next turn continues where it was. Each Pi session gets its own
+child, keyed by Pi's session id, so in-process subagents that inherit this
+provider (pi-subagents foreground children) never share or reopen the
+parent's; a child no Pi lifecycle event will close is closed after it sits
+idle between turns. A reply Pi records as
 failed (an error, or an Esc that landed while a tool ran) is skipped by the
 history diff rather than taken as a reason to restart. A message typed while
 tools run (Pi's steering) goes down with the tool results and reaches the
@@ -48,6 +52,9 @@ effect on the next turn.
 - `PI_WITH_CLAUDE_CLAUDE`: path of the `claude` binary to spawn (the gate aims
   it at a scripted fake).
 - `PI_WITH_CLAUDE_DEBUG=<path>`: append one line per seam event.
+- `PI_WITH_CLAUDE_IDLE_REAP_MS`: how long a subagent's (or any other
+  foreign session's) child may sit idle between turns before it is closed;
+  default 300000. One paused on tool calls is never reaped.
 - `CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH`: the CLI's own cap on each tool
   description, 2,048 characters by default. The extension sets it to 1000000
   for the child so Pi's descriptions arrive whole; a value already in your
