@@ -6,6 +6,19 @@ re-pin is listed here with what moved.
 
 ## Unreleased
 
+### Fixed
+
+- One `claude` child per Pi session rather than per registration. In-process
+  subagents (pi-subagents foreground children) inherit the parent's
+  provider, so a parent and its children on different models shared one
+  child and reopened it on every handover, losing context and failing
+  with "the only input left to send was tool results" whenever the turn
+  after a handover carried only tool results; parallel children failed
+  with "concurrent turns on one session are unsupported". Sessions are
+  now keyed by Pi's `sessionId`. Children of sessions that never signal
+  shutdown to this registration are closed after five idle minutes
+  (`PI_WITH_CLAUDE_IDLE_REAP_MS`); all close with the owning session.
+
 ### Changed
 
 - Wire contracts re-pinned to claude 2.1.322 with zero drift on every

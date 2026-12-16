@@ -115,6 +115,9 @@ class Session {
   // paused stretch hands Pi the calls that have handlers and these
   // open the next stretch's blocks.
   carried: Json[] = [];
+  // Pending idle reap (scheduleReap): armed when a turn settles on a
+  // session no Pi lifecycle event will ever close, disarmed on reuse.
+  reapTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(cfg: {
     model: string;
@@ -168,21 +171,74 @@ class Session {
     this.parkedUnbound = [];
   }
 
+  disarmReap() {
+    if (this.reapTimer) clearTimeout(this.reapTimer);
+    this.reapTimer = null;
+  }
+
   close() {
     this.closed = true;
+    this.disarmReap();
     this.cancelParked("pi-with-claude: session closed with a tool call in flight");
     this.bridge.close();
   }
 }
 
-// What one registration owns: the live session, and the account the
+// What one registration owns: the live sessions, and the account the
 // NEXT opened session authenticates as (null is the ambient
 // environment). The account is read at the start of each turn, so a
 // switch lands on a turn boundary rather than mid-session. `undefined`
 // means not yet resolved: resolution can spawn a probe, and an
 // extension factory may run in an invocation that never starts a
 // session, so it waits for the first turn or the first menu.
-type Provider = { session: Session | null; account: string | null | undefined };
+//
+// Sessions are keyed by the turn's options.sessionId: one registration
+// can serve several Pi sessions at once. In-process subagents (e.g.
+// pi-subagents foreground children) inherit the parent's provider
+// config, closure and all, so without the key a Fable parent and its
+// Opus children would share one child process and reopen it on every
+// handover between them, losing context each time and dead-ending
+// whenever the turn after a handover carries only tool results. A turn
+// without a sessionId keys on "" (the pre-keying single slot).
+//
+// ownKey is the registering Pi session's id (session_start); its child
+// lives until that session shuts down. Every other key belongs to a
+// session whose lifecycle events never reach this registration (an
+// inherited subagent, a compaction call with its own routing id), so
+// its child is reaped once idle (scheduleReap) rather than leaked (I8).
+type Provider = {
+  sessions: Map<string, Session>;
+  account: string | null | undefined;
+  ownKey: string | null;
+};
+
+// How long a foreign-keyed session may sit idle between turns before
+// its child is closed. A session paused on tool calls is never idle:
+// the turn is still running Pi-side (a parent waiting on a subagent).
+// A reaped key that comes back fresh-starts honestly from its history.
+const IDLE_REAP_MS = Number(process.env.PI_WITH_CLAUDE_IDLE_REAP_MS) || 5 * 60_000;
+
+function scheduleReap(p: Provider, key: string, s: Session) {
+  s.disarmReap();
+  if (key === p.ownKey || s.inFlight || s.dead()) return;
+  s.reapTimer = setTimeout(() => {
+    s.reapTimer = null;
+    if (p.sessions.get(key) !== s || s.busy || s.inFlight) return;
+    p.sessions.delete(key);
+    s.close();
+    debug("idle session reaped:", key || "(no session id)");
+  }, IDLE_REAP_MS);
+  s.reapTimer.unref?.();
+}
+
+const sessionIdOf = (ctx: Json): string | null => {
+  try {
+    const id = ctx?.sessionManager?.getSessionId?.();
+    return typeof id === "string" ? id : null;
+  } catch {
+    return null;
+  }
+};
 
 const currentAccount = async (p: Provider): Promise<string | null> =>
   p.account === undefined ? (p.account = await selected()) : p.account;
@@ -193,41 +249,46 @@ const currentAccount = async (p: Provider): Promise<string | null> =>
 // versioned symbol so an old and a new module copy meet at the same
 // slot, and the new runtime's session_start adopts it. A parked child
 // nobody adopts within the grace is closed, so a reload that never
-// comes back cannot leak a process (I8). Only an idle, live session is
-// parked; anything else closes as before.
-const PARKED = Symbol.for("pi-with-claude.parked-session.v1");
+// comes back cannot leak a process (I8). Only idle, live sessions are
+// parked; anything else closes as before. The slot holds every keyed
+// session the registration owned (v2; v1 held a single session).
+const PARKED = Symbol.for("pi-with-claude.parked-session.v2");
 const PARK_GRACE_MS = 30_000;
-type Parked = { session: Session; timer: ReturnType<typeof setTimeout> };
+type Parked = { sessions: Map<string, Session>; timer: ReturnType<typeof setTimeout> };
 const parkingSlot = globalThis as unknown as { [PARKED]?: Parked };
 
-function parkSession(session: Session | null) {
-  adoptSession()?.close(); // one slot: a stale occupant is closed first
-  if (!session) return;
-  if (session.dead() || session.busy) {
-    session.close();
-    return;
+function parkSessions(sessions: Map<string, Session>) {
+  // One slot: a stale occupant is closed first.
+  for (const stale of adoptSessions().values()) stale.close();
+  const keep = new Map<string, Session>();
+  for (const [key, session] of sessions) {
+    session.disarmReap();
+    if (session.dead() || session.busy) session.close();
+    else keep.set(key, session);
   }
+  if (keep.size === 0) return;
   const timer = setTimeout(() => {
-    if (parkingSlot[PARKED]?.session === session) {
+    if (parkingSlot[PARKED]?.sessions === keep) {
       delete parkingSlot[PARKED];
-      session.close();
+      for (const session of keep.values()) session.close();
     }
   }, PARK_GRACE_MS);
   timer.unref?.();
-  parkingSlot[PARKED] = { session, timer };
-  debug("reload: session parked");
+  parkingSlot[PARKED] = { sessions: keep, timer };
+  debug("reload:", keep.size, "session(s) parked");
 }
 
-function adoptSession(): Session | null {
+function adoptSessions(): Map<string, Session> {
   const parked = parkingSlot[PARKED];
-  if (!parked) return null;
+  const live = new Map<string, Session>();
+  if (!parked) return live;
   clearTimeout(parked.timer);
   delete parkingSlot[PARKED];
-  if (parked.session.dead()) {
-    parked.session.close();
-    return null;
+  for (const [key, session] of parked.sessions) {
+    if (session.dead()) session.close();
+    else live.set(key, session);
   }
-  return parked.session;
+  return live;
 }
 
 // ---------------------------------------------------------------------
@@ -429,6 +490,8 @@ function streamClaude(p: Provider, model: Json, context: Json, options?: Json) {
       timestamp: Date.now(),
     };
     let s: Session | null = null;
+    // Which Pi session this turn belongs to (see Provider).
+    const key: string = typeof options?.sessionId === "string" ? options.sessionId : "";
     let ownsBusy = false;
     let onAbort: (() => void) | null = null;
     try {
@@ -450,6 +513,9 @@ function streamClaude(p: Provider, model: Json, context: Json, options?: Json) {
       const effort = effortOf(options);
       const expectedInitTools: string[] = tools.map((t: Json) => wireToolName(t.name));
       let swapped = false; // this turn reopened for a model/account/effort/tool-set change
+      // Before any session_start named the owner, the first key seen is
+      // taken as it, so a host that never fires the event keeps its child.
+      if (p.ownKey === null) p.ownKey = key;
 
       const openSession = (): Session => {
         debug("opening session:", model.id, effort || "(default effort)", tools.length, "tool(s)");
@@ -467,41 +533,46 @@ function streamClaude(p: Provider, model: Json, context: Json, options?: Json) {
           s.busy = false;
           s.bridge.unref();
         }
-        p.session?.close();
-        p.session = openSession();
-        p.session.busy = true;
+        p.sessions.get(key)?.close();
+        const next = openSession();
+        p.sessions.set(key, next);
+        next.busy = true;
         ownsBusy = true;
-        p.session.bridge.ref();
-        return p.session;
+        next.bridge.ref();
+        return next;
       };
 
-      if (!p.session || p.session.dead()) {
-        p.session = openSession();
+      let cur = p.sessions.get(key);
+      if (!cur || cur.dead()) {
+        cur = openSession();
+        p.sessions.set(key, cur);
       } else if (
-        p.session.modelId !== model.id ||
-        p.session.effort !== effort ||
-        p.session.toolsSig !== toolsSig ||
-        p.session.configDir !== accountDir
+        cur.modelId !== model.id ||
+        cur.effort !== effort ||
+        cur.toolsSig !== toolsSig ||
+        cur.configDir !== accountDir
       ) {
         // Model and effort are pinned at spawn (argv-scoped), the
         // account in the child's environment, and the tool surface by
         // the session's MCP handshake, so the only convergent move is a
         // full reopen — at the cost of a fresh model context.
         debug(
-          p.session.configDir !== accountDir
+          cur.configDir !== accountDir
             ? "account swap: reopening session"
-            : p.session.modelId !== model.id
+            : cur.modelId !== model.id
               ? "model swap: reopening session"
-              : p.session.effort !== effort
+              : cur.effort !== effort
                 ? "effort change: reopening session"
                 : "tool set drift: reopening session",
         );
-        p.session.close();
-        p.session = openSession();
+        cur.close();
+        cur = openSession();
+        p.sessions.set(key, cur);
         swapped = true;
       }
-      s = p.session;
+      s = cur;
       if (s.busy) throw new Error("pi-with-claude: concurrent turns on one session are unsupported");
+      s.disarmReap();
       // The event loop holds only while a turn is in flight: ref on
       // entry, unref when the stream settles, so a host like `pi -p`
       // can exit the moment it is done while an awaiting caller is
@@ -515,7 +586,7 @@ function streamClaude(p: Provider, model: Json, context: Json, options?: Json) {
       // result below and is mapped back to Pi's aborted stop.
       onAbort = () => {
         debug("interrupt requested");
-        p.session?.bridge.interrupt().catch(() => {});
+        p.sessions.get(key)?.bridge.interrupt().catch(() => {});
       };
       options?.signal?.addEventListener("abort", onAbort, { once: true });
 
@@ -884,6 +955,7 @@ function streamClaude(p: Provider, model: Json, context: Json, options?: Json) {
       if (s && ownsBusy) {
         s.busy = false;
         s.bridge.unref();
+        if (p.sessions.get(key) === s) scheduleReap(p, key, s);
       }
     }
   })();
@@ -895,7 +967,7 @@ function streamClaude(p: Provider, model: Json, context: Json, options?: Json) {
 
 export default function (pi: ExtensionAPI) {
   debug("extension registering");
-  const p: Provider = { session: null, account: undefined };
+  const p: Provider = { sessions: new Map(), account: undefined, ownKey: null };
   pi.registerProvider("pi-with-claude", {
     name: "Claude Code (pi-with-claude)",
     // Placeholders: the spawned claude authenticates itself (I1);
@@ -963,22 +1035,27 @@ export default function (pi: ExtensionAPI) {
     streamSimple: ((model: Json, context: Json, options?: Json) => streamClaude(p, model, context, options)) as Json,
   });
 
-  // The child is session-scoped: /new, /resume, /fork, and exit all
-  // pass here, and the next turn opens fresh from Pi's new history. A
-  // reload keeps the Pi session, so its child is parked for the new
-  // runtime instead (parkSession).
+  // The children are session-scoped: /new, /resume, /fork, and exit
+  // all pass here, and the next turn opens fresh from Pi's new history.
+  // Children serving in-process subagents of this session close with
+  // it. A reload keeps the Pi session, so the children are parked for
+  // the new runtime instead (parkSessions).
   pi.on("session_shutdown", async (ev: Json) => {
-    if (ev?.reason === "reload") parkSession(p.session);
-    else p.session?.close();
-    p.session = null;
+    if (ev?.reason === "reload") parkSessions(p.sessions);
+    else for (const session of p.sessions.values()) session.close();
+    p.sessions.clear();
+    p.ownKey = null;
   });
-  pi.on("session_start", async (ev: Json) => {
+  pi.on("session_start", async (ev: Json, ctx?: Json) => {
+    p.ownKey = sessionIdOf(ctx);
     if (ev?.reason !== "reload") return;
-    const adopted = adoptSession();
-    if (!adopted) return;
-    p.session?.close();
-    p.session = adopted;
-    debug("reload: session adopted,", adopted.noted.length, "noted");
+    for (const [key, adopted] of adoptSessions()) {
+      if (p.ownKey === null) p.ownKey = key;
+      p.sessions.get(key)?.close();
+      p.sessions.set(key, adopted);
+      scheduleReap(p, key, adopted);
+      debug("reload: session adopted,", adopted.noted.length, "noted");
+    }
   });
 
   pi.registerCommand("pi-with-claude", {
